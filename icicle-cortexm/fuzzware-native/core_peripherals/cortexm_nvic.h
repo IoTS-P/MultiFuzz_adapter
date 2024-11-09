@@ -187,6 +187,9 @@ struct FwContext {
     // Other configuration.
     uint32_t *reg_curr_sp_mode_is_psp_ptr;
     struct FwConfig config;
+
+    AdapterConfig adapter_config;
+    bool has_adapter;
 };
 
 void pend_interrupt(struct FwContext *ctx, int exception_no);

@@ -7,7 +7,7 @@ mod arm;
 mod unicorn_api;
 
 use std::{cell::UnsafeCell, os::raw::c_void, path::PathBuf};
-
+use crate::unicorn_api::block_hook_add;
 use anyhow::Context as _;
 use hashbrown::HashMap;
 use icicle_vm::{
@@ -25,6 +25,7 @@ use crate::{
     mmio::FuzzwareMmioHandler,
     unicorn_api::{map_uc_err, Context},
 };
+
 
 pub struct CortexmTarget<T> {
     pub mmio_handler: Option<IoHandler>,
@@ -245,6 +246,30 @@ impl<I: IoMemory + 'static> CortexmTarget<FuzzwareMmioHandler<I>> {
                 let addr = trigger.addr().and_then(|sym| config.lookup_symbol(sym)).unwrap_or(0);
                 let num_skips = 0;
                 let num_pends = 1;
+                
+                // 如果trigger是动态的，并且有adapter配置
+                if let config::TriggerKind::Dynamic { adapter: Some(adapter_config), .. } = &trigger.kind {
+                    // 设置adapter配置
+                    (*(*uc_ptr).fw).adapter_config = fuzzware::AdapterConfig {
+                        irq_addr: adapter_config.irq_addr,
+                        adapter_addr: adapter_config.adapter_addr,
+                        min_len: adapter_config.min_len,
+                        max_len: adapter_config.max_len,
+                    };
+                    (*(*uc_ptr).fw).has_adapter = true;
+            
+                    // 创建code hook
+                    let mut hook = 0;
+                    let base_addr_ptr = Box::into_raw(Box::new(config.memory_map.get("text").unwrap().base_addr)) as *mut c_void;
+                    map_uc_err(block_hook_add(
+                        (*uc_ptr).ctx,
+                        &mut hook,
+                        fuzzware::irq_avail_hook_handler as *mut c_void,
+                        base_addr_ptr,
+                        adapter_config.adapter_addr,
+                    ) as fuzzware::uc_err::Type)?;
+                }
+
                 map_uc_err(fuzzware::add_interrupt_trigger(
                     uc_ptr,
                     addr,

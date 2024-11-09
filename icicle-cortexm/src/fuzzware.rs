@@ -43,3 +43,7 @@ pub fn uc_error_str(err: uc_err::Type) -> &'static str {
         _ => "UNKNOWN_ERROR",
     }
 }
+
+// extern "C" {
+//     pub fn irq_avail_hook_handler(uc: *mut uc_engine, address: u64, size: u32, user_data: *mut c_void);
+// }
