@@ -7,7 +7,7 @@ mod arm;
 mod unicorn_api;
 
 use std::{cell::UnsafeCell, os::raw::c_void, path::PathBuf};
-
+use crate::unicorn_api::block_hook_add;
 use anyhow::Context as _;
 use hashbrown::HashMap;
 use icicle_vm::{
@@ -25,6 +25,7 @@ use crate::{
     mmio::FuzzwareMmioHandler,
     unicorn_api::{map_uc_err, Context},
 };
+
 
 pub struct CortexmTarget<T> {
     pub mmio_handler: Option<IoHandler>,
@@ -240,11 +241,52 @@ impl<I: IoMemory + 'static> CortexmTarget<FuzzwareMmioHandler<I>> {
             ))
             .context("error in fuzzware::init")?;
 
+
+            let base_addr_ptr = Box::into_raw(Box::new(config.memory_map.get("text").unwrap().base_addr)) as *mut c_void;
+
+            // 如果存在adapter配置且不为空
+            if !config.adapter.is_empty() && config.adapter.values().any(|x: &Option<config::AdapterConfig>| x.is_some()) {
+                
+                let mut index = 0;
+                // 针对adapter下的每一项,设置adapter配置,以map的形式存储在uc_ptr.fw中
+                for (adapter_pc, adapter_config_option) in config.adapter.iter() {
+                    if let Some(adapter_config) = adapter_config_option {
+                        (*(*uc_ptr).fw).adapter_configs[index] = fuzzware::AdapterConfig {
+                            irq_addr: adapter_config.irq_addr,
+                            adapter_addr: adapter_config.adapter_addr,
+                            min_len: adapter_config.min_len,
+                            max_len: adapter_config.max_len,
+                        };
+                        (*(*uc_ptr).fw).has_adapter = true;
+                        
+                        //16进制输出
+                        println!("irq_addr is {:#x}", adapter_config.irq_addr);
+                        println!("adapter_addr is {:#x}", adapter_config.adapter_addr);
+                        println!("min_len is {:#x}", adapter_config.min_len);
+                        println!("max_len is {:#x}\n", adapter_config.max_len);
+                        index += 1;
+                    }
+                    // 创建code hook
+                    let mut hook = 0;
+                    //针对adapter下的每一项，都创建code hook，其中adapter_addr对应每一项的adapter地址
+                    map_uc_err(block_hook_add(
+                        (*uc_ptr).ctx,
+                        &mut hook,
+                        fuzzware::irq_avail_hook_handler as *mut c_void,
+                        base_addr_ptr,
+                        *adapter_pc,
+                    ) as fuzzware::uc_err::Type)?;
+        
+                }
+            }
+
+
             for (name, trigger) in config.interrupt_triggers.iter() {
                 tracing::info!("adding trigger {name}: {trigger:x?}");
                 let addr = trigger.addr().and_then(|sym| config.lookup_symbol(sym)).unwrap_or(0);
                 let num_skips = 0;
                 let num_pends = 1;
+
                 map_uc_err(fuzzware::add_interrupt_trigger(
                     uc_ptr,
                     addr,

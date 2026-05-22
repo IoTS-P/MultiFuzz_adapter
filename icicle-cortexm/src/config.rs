@@ -26,7 +26,7 @@ fn default_instr_limit() -> u64 {
 fn default_interrupt_trigger() -> IndexMap<String, Trigger> {
     [("trigger".into(), Trigger {
         mode: TriggerMode::EveryNthTick(Tick::Number(1000)),
-        kind: TriggerKind::Dynamic { fuzz_mode: FuzzMode::Fuzzed },
+        kind: TriggerKind::Dynamic {fuzz_mode: FuzzMode::Fuzzed, adapter: None },
     })]
     .into_iter()
     .collect()
@@ -49,6 +49,10 @@ pub struct FirmwareConfig {
 
     /// The memory map for the target.
     pub memory_map: IndexMap<String, Memory>,
+
+    // The Adapter config for the target
+    #[serde(default)]
+    pub adapter: IndexMap<u64, Option<AdapterConfig>>,
 
     /// Use include PC in lookups for for mmio handlers.
     #[serde(default)]
@@ -113,6 +117,7 @@ impl Default for FirmwareConfig {
             entry_point: None,
             interrupt_triggers: default_interrupt_trigger(),
             memory_map: IndexMap::new(),
+            adapter: IndexMap::new(),
             use_access_contexts: false,
             mmio_models: MmioModels::default(),
             nvic: Nvic::default(),
@@ -224,10 +229,10 @@ impl FirmwareConfig {
         if let Ok(trigger_mode) = std::env::var("TRIGGER_FUZZ_MODE") {
             if let Some((_, trigger)) = config.interrupt_triggers.first_mut() {
                 if trigger_mode.eq_ignore_ascii_case("round_robin") {
-                    trigger.kind = TriggerKind::Dynamic { fuzz_mode: FuzzMode::RoundRobin };
+                    trigger.kind = TriggerKind::Dynamic { fuzz_mode: FuzzMode::RoundRobin, adapter: None };
                 }
                 else if trigger_mode.eq_ignore_ascii_case("fuzzed") {
-                    trigger.kind = TriggerKind::Dynamic { fuzz_mode: FuzzMode::Fuzzed };
+                    trigger.kind = TriggerKind::Dynamic { fuzz_mode: FuzzMode::Fuzzed, adapter: None };
                 }
             }
         }
@@ -285,10 +290,10 @@ impl Trigger {
     pub fn fuzz_mode(&self) -> u32 {
         match self.kind {
             TriggerKind::Fixed { .. } => fuzzware::IRQ_FUZZ_MODE_FIXED,
-            TriggerKind::Dynamic { fuzz_mode: FuzzMode::Fuzzed } => {
+            TriggerKind::Dynamic { fuzz_mode: FuzzMode::Fuzzed, .. } => {
                 fuzzware::IRQ_FUZZ_MODE_FUZZ_ENABLED_IRQ_INDEX
             }
-            TriggerKind::Dynamic { fuzz_mode: FuzzMode::RoundRobin } => {
+            TriggerKind::Dynamic { fuzz_mode: FuzzMode::RoundRobin, .. } => {
                 fuzzware::IRQ_FUZZ_MODE_ROUND_ROBIN
             }
         }
@@ -349,7 +354,11 @@ impl std::fmt::Display for Tick {
 #[serde(untagged)]
 pub enum TriggerKind {
     Fixed { irq: u32 },
-    Dynamic { fuzz_mode: FuzzMode },
+    Dynamic { 
+        fuzz_mode: FuzzMode,
+        #[serde(default)]
+        adapter: Option<AdapterConfig>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -382,6 +391,14 @@ pub struct Memory {
     pub is_entry: bool,
     pub fill: Option<u8>,
     pub ivt_offset: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdapterConfig {
+    pub irq_addr: u64,
+    pub adapter_addr: u64, 
+    pub min_len: u32,
+    pub max_len: u32,
 }
 
 impl Memory {

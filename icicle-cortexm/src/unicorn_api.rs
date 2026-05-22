@@ -275,6 +275,7 @@ pub unsafe extern "C" fn reg_ptr(
     UC_ERR_OK
 }
 
+#[no_mangle]
 pub unsafe extern "C" fn mem_read(
     ctx: *mut c_void,
     address: u64,
@@ -282,14 +283,11 @@ pub unsafe extern "C" fn mem_read(
     count: usize,
 ) -> uc_err {
     debug!("icicle_unicorn_api::mem_read");
-
     let ctx = &mut *ctx.cast::<Context>();
     let vm = unsafe { &mut *ctx.vm };
-
     if !vm.cpu.mem.is_regular_region(address, count as u64) {
         return UC_ERR_READ_PROT;
     }
-
     match count {
         1 => match vm.cpu.mem.read_u8(address, perm::NONE) {
             Ok(x) => *buf.cast() = x,

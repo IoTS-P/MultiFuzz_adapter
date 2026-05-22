@@ -39,6 +39,8 @@
 #define NVIC_IABR 0x200
 #define NVIC_IPR  0x300
 
+#define CONFIG_ARRAY_CAPACITY 10
+
 // Register offset range for MMIO access (this is based on the number of supported interrupts)
 // We need 1 bit per interrupt, and pack 8 bits per address -> 1:8
 #define NVIC_IREG_RANGE(reg_base) \
@@ -187,6 +189,9 @@ struct FwContext {
     // Other configuration.
     uint32_t *reg_curr_sp_mode_is_psp_ptr;
     struct FwConfig config;
+
+    struct AdapterConfig adapter_configs[CONFIG_ARRAY_CAPACITY];
+    bool has_adapter;
 };
 
 void pend_interrupt(struct FwContext *ctx, int exception_no);

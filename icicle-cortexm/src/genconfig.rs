@@ -315,7 +315,9 @@ fn serialize_firmware_config_yml<W: std::io::Write>(
         }
         match &value.kind {
             TriggerKind::Fixed { irq } => writeln!(out, "    irq: {irq}")?,
-            TriggerKind::Dynamic { fuzz_mode } => writeln!(out, "    fuzz_mode: {fuzz_mode}")?,
+            TriggerKind::Dynamic { fuzz_mode, ..} => {
+                writeln!(out, "    fuzz_mode: {fuzz_mode}")?;
+            }
         }
     }
 

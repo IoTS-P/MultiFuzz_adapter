@@ -137,15 +137,17 @@ fn run() -> anyhow::Result<()> {
     })?;
 
     let global_queue = Arc::new(GlobalQueue::init(config.fuzzer.workers as usize));
-    if config.fuzzer.resume {
-        for entry in std::fs::read_dir(&config.workdir.join("imports"))
-            .context("failed to read `import` dir")?
-        {
+    // 首先检查imports目录是否存在且有文件
+    if let Ok(entries) = std::fs::read_dir(&config.workdir.join("imports")) {
+        for entry in entries {
             let entry = entry?;
             let path = entry.path();
             if path.is_file() {
                 let input = match MultiStream::from_path(&path) {
-                    Ok(input) => input,
+                    Ok(input) => {
+                        println!("Successfully imported seed: {}", path.display());
+                        input
+                    },
                     Err(err) => {
                         tracing::error!("error importing `{}`: {err:#}", path.display());
                         continue;
